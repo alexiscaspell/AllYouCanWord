@@ -1,0 +1,223 @@
+name: Build & Release
+
+on:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    name: Compute SemVer
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.semver.outputs.version }}
+      tag: ${{ steps.semver.outputs.tag }}
+      version_code: ${{ steps.semver.outputs.version_code }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute next SemVer tag
+        id: semver
+        run: |
+          chmod +x scripts/next-semver.sh
+          VERSION=$(./scripts/next-semver.sh)
+          IFS='.' read -r MAJOR MINOR PATCH <<< "${VERSION}"
+          VERSION_CODE=$((MAJOR * 1000000 + MINOR * 1000 + PATCH))
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "Computed next version: v${VERSION} (${VERSION_CODE})"
+
+  test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Web tests
+        working-directory: web
+        run: |
+          npm ci
+          npm test
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Android unit tests
+        working-directory: android
+        run: ./gradlew :app:testPhoneDebugUnitTest :app:testTvDebugUnitTest --no-daemon
+
+  docker:
+    name: Build & push image
+    needs: [version, test]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push allyoucanword
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: web/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            alexiscaspell/allyoucanword:${{ needs.version.outputs.version }}
+            alexiscaspell/allyoucanword:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  android:
+    name: Build phone and TV APKs
+    needs: [version, test]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode keystore (optional)
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          if [[ -n "${ANDROID_KEYSTORE}" ]]; then
+            echo "${ANDROID_KEYSTORE}" | base64 --decode > "${GITHUB_WORKSPACE}/keystore.jks"
+            echo "HAS_KEYSTORE=true" >> "$GITHUB_ENV"
+          else
+            echo "HAS_KEYSTORE=false" >> "$GITHUB_ENV"
+            echo "No ANDROID_KEYSTORE secret — debug APKs only"
+          fi
+
+      - name: Assemble APKs
+        working-directory: android
+        env:
+          VERSION_NAME: ${{ needs.version.outputs.version }}
+          VERSION_CODE: ${{ needs.version.outputs.version_code }}
+          KEYSTORE_FILE: ${{ github.workspace }}/keystore.jks
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ "${HAS_KEYSTORE}" == "true" ]]; then
+            ./gradlew :app:assemblePhoneRelease :app:assembleTvRelease --no-daemon
+          else
+            ./gradlew :app:assemblePhoneDebug :app:assembleTvDebug --no-daemon
+          fi
+
+      - name: Collect release artifacts
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          PHONE=$(find android/app/build/outputs/apk/phone -type f -name '*.apk' | head -n 1)
+          TV=$(find android/app/build/outputs/apk/tv -type f -name '*.apk' | head -n 1)
+          test -n "$PHONE"
+          test -n "$TV"
+          cp -v "$PHONE" "dist/allyoucanword-phone-${VERSION}.apk"
+          cp -v "$TV" "dist/allyoucanword-tv-${VERSION}.apk"
+          ls -la dist
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apks
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Tag & GitHub Release
+    needs: [version, docker, android]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download APK artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: android-apks
+          path: dist
+
+      - name: Push Git SemVer tag
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if git rev-parse "$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists — reusing"
+          else
+            git tag -a "$TAG" -m "Release $TAG"
+            git push origin "$TAG"
+          fi
+
+      - name: Create GitHub Release with APKs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          NOTES="$(cat <<EOF
+          ## All You Can Word ${TAG}
+
+          - Docker: \`alexiscaspell/allyoucanword:${VERSION}\`
+          - Phone APK and Android TV APK attached below
+          EOF
+          )"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG exists — uploading assets"
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* \
+              --title "All You Can Word ${TAG}" \
+              --notes "$NOTES"
+          fi

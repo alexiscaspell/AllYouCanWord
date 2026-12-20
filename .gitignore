@@ -1,0 +1,14 @@
+.DS_Store
+.idea/
+.gradle/
+**/build/
+local.properties
+*.iml
+.cxx/
+tools/.cache/
+tools/.venv/
+web/node_modules/
+web/dist/
+android/.gradle/
+android/app/build/
+android/local.properties

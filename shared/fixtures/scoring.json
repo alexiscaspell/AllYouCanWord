@@ -1,0 +1,40 @@
+{
+  "cases": [
+    {
+      "name": "all correct",
+      "answer": "CRANE",
+      "guess": "CRANE",
+      "marks": ["correct", "correct", "correct", "correct", "correct"]
+    },
+    {
+      "name": "mixed present and absent",
+      "answer": "CRANE",
+      "guess": "REACT",
+      "marks": ["present", "present", "correct", "present", "absent"]
+    },
+    {
+      "name": "duplicate letters only mark remaining copies",
+      "answer": "ABBEY",
+      "guess": "BABES",
+      "marks": ["present", "present", "correct", "correct", "absent"]
+    },
+    {
+      "name": "extra duplicate is absent when answer has one",
+      "answer": "CRANE",
+      "guess": "EERIE",
+      "marks": ["absent", "absent", "present", "absent", "correct"]
+    },
+    {
+      "name": "spanish enye is a distinct letter",
+      "answer": "NIÑOS",
+      "guess": "NINOS",
+      "marks": ["correct", "correct", "absent", "correct", "correct"]
+    },
+    {
+      "name": "spanish accents are ignored before scoring",
+      "answer": "ARBOL",
+      "guess": "ÁRBOL",
+      "marks": ["correct", "correct", "correct", "correct", "correct"]
+    }
+  ]
+}
