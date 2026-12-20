@@ -3,10 +3,14 @@ package com.worder.app.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.worder.app.BuildConfig
 import com.worder.app.data.AppStore
+import com.worder.app.data.AppUpdater
+import com.worder.app.data.InstallLaunchResult
 import com.worder.app.data.Settings
 import com.worder.app.data.Stats
 import com.worder.app.data.WordRepository
+import com.worder.app.data.isNewerVersion
 import com.worder.app.game.Difficulty
 import com.worder.app.game.GameState
 import com.worder.app.game.GameStatus
@@ -15,6 +19,8 @@ import com.worder.app.game.WORD_LENGTH
 import com.worder.app.game.normalizeWord
 import com.worder.app.game.pickAnswer
 import com.worder.app.game.submitGuess
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -22,14 +28,24 @@ import kotlinx.coroutines.launch
 
 enum class Screen { HOME, GAME, STATS, SETTINGS }
 
+const val FLIP_MS = 500
+const val FLIP_STAGGER_MS = 300
+const val REVEAL_MS = FLIP_STAGGER_MS * (WORD_LENGTH - 1) + FLIP_MS
+const val BOUNCE_STAGGER_MS = 100
+const val BOUNCE_MS = 1000
+
 data class UiState(
     val screen: Screen = Screen.HOME,
     val settings: Settings = Settings(),
     val game: GameState? = null,
     val stats: Stats = Stats(),
     val message: String? = null,
-    val shake: Boolean = false,
+    val shakeKey: Int = 0,
+    val revealingRow: Int? = null,
+    val bounceRow: Int? = null,
     val ready: Boolean = false,
+    val checkingUpdate: Boolean = false,
+    val updateStatus: String? = null,
 )
 
 class WorderViewModel(application: Application) : AndroidViewModel(application) {
@@ -37,6 +53,8 @@ class WorderViewModel(application: Application) : AndroidViewModel(application) 
     private val words = WordRepository(application)
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state
+    private var messageJob: Job? = null
+    private var revealJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -79,11 +97,15 @@ class WorderViewModel(application: Application) : AndroidViewModel(application) 
                 difficulty = settings.difficulty,
             )
             store.saveGame(game)
-            _state.update { it.copy(game = game, screen = Screen.GAME, message = null, shake = false) }
+            revealJob?.cancel()
+            _state.update {
+                it.copy(game = game, screen = Screen.GAME, message = null, revealingRow = null, bounceRow = null)
+            }
         }
     }
 
     fun type(letter: String) {
+        if (_state.value.revealingRow != null) return
         val game = _state.value.game ?: return
         if (game.status != GameStatus.PLAYING || game.current.length >= WORD_LENGTH) return
         val normalized = normalizeWord(letter, game.language)
@@ -92,12 +114,14 @@ class WorderViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun backspace() {
+        if (_state.value.revealingRow != null) return
         val game = _state.value.game ?: return
         if (game.status != GameStatus.PLAYING || game.current.isEmpty()) return
         persist(game.copy(current = game.current.dropLast(1)))
     }
 
     fun enter() {
+        if (_state.value.revealingRow != null) return
         val game = _state.value.game ?: return
         val allowed = words.guesses(game.language)
         val (next, error) = submitGuess(game, allowed)
@@ -110,10 +134,24 @@ class WorderViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         persist(next)
+        revealRow(next.guesses.size - 1, won = next.status == GameStatus.WON)
         if (next.status != GameStatus.PLAYING) {
             viewModelScope.launch {
                 val stats = store.recordResult(next.language, next.status == GameStatus.WON, next.guesses.size)
                 _state.update { it.copy(stats = stats) }
+            }
+        }
+    }
+
+    private fun revealRow(row: Int, won: Boolean) {
+        revealJob?.cancel()
+        _state.update { it.copy(revealingRow = row, bounceRow = null) }
+        revealJob = viewModelScope.launch {
+            delay(REVEAL_MS.toLong())
+            _state.update { it.copy(revealingRow = null, bounceRow = if (won) row else null) }
+            if (won) {
+                delay(BOUNCE_MS.toLong())
+                _state.update { it.copy(bounceRow = null) }
             }
         }
     }
@@ -127,28 +165,65 @@ class WorderViewModel(application: Application) : AndroidViewModel(application) 
             store.saveSettings(next)
             if (languageOrDifficultyChanged) {
                 store.saveGame(null)
+                revealJob?.cancel()
             }
             val stats = store.loadStats(next.language)
             _state.update {
-                it.copy(
-                    settings = next,
-                    stats = stats,
-                    game = if (languageOrDifficultyChanged) null else it.game,
-                )
+                if (languageOrDifficultyChanged) {
+                    it.copy(settings = next, stats = stats, game = null, revealingRow = null, bounceRow = null)
+                } else {
+                    it.copy(settings = next, stats = stats)
+                }
             }
         }
     }
 
     private fun persist(game: GameState) {
-        _state.update { it.copy(game = game, message = null, shake = false) }
+        messageJob?.cancel()
+        _state.update { it.copy(game = game, message = null) }
         viewModelScope.launch { store.saveGame(game) }
     }
 
     private fun flash(message: String) {
-        _state.update { it.copy(message = message, shake = true) }
+        messageJob?.cancel()
+        _state.update { it.copy(message = message, shakeKey = it.shakeKey + 1) }
+        messageJob = viewModelScope.launch {
+            delay(1200)
+            _state.update { it.copy(message = null) }
+        }
+    }
+
+    fun checkForUpdate(television: Boolean) {
+        if (_state.value.checkingUpdate) return
         viewModelScope.launch {
-            kotlinx.coroutines.delay(900)
-            _state.update { it.copy(message = null, shake = false) }
+            _state.update { it.copy(checkingUpdate = true, updateStatus = "Checking for updates...") }
+            try {
+                val release = AppUpdater.checkLatestRelease(television)
+                if (!isNewerVersion(release.version, BuildConfig.VERSION_NAME)) {
+                    _state.update {
+                        it.copy(
+                            checkingUpdate = false,
+                            updateStatus = "Up to date (v${BuildConfig.VERSION_NAME})",
+                        )
+                    }
+                    return@launch
+                }
+                _state.update { it.copy(updateStatus = "Downloading v${release.version}...") }
+                val context = getApplication<Application>()
+                val apk = AppUpdater.downloadApk(context, release.apkUrl, release.version)
+                val status = when (AppUpdater.installApk(context, apk)) {
+                    InstallLaunchResult.STARTED -> "Installing v${release.version}..."
+                    InstallLaunchResult.NEEDS_PERMISSION -> "Allow installs from this app, then tap Update again"
+                }
+                _state.update { it.copy(checkingUpdate = false, updateStatus = status) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        checkingUpdate = false,
+                        updateStatus = e.message ?: "Update check failed",
+                    )
+                }
+            }
         }
     }
 

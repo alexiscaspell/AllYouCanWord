@@ -168,6 +168,53 @@ button, select {
 .tile.present, .key.present { background: var(--present); border-color: var(--present); color: var(--on-accent); }
 .tile.absent, .key.absent { background: var(--absent); border-color: var(--absent); color: var(--on-accent); }
 
+.tile.correct { --reveal-bg: var(--correct); }
+.tile.present { --reveal-bg: var(--present); }
+.tile.absent { --reveal-bg: var(--absent); }
+
+.tile.pop { animation: pop 100ms ease-out; }
+@keyframes pop {
+  50% { transform: scale(1.12); }
+}
+
+.tile.reveal { animation: flip 500ms ease-in both; }
+@keyframes flip {
+  0% {
+    transform: rotateX(0);
+    background: var(--tile-empty);
+    border-color: var(--tile-filled-border);
+    color: var(--fg);
+  }
+  49.99% {
+    transform: rotateX(90deg);
+    background: var(--tile-empty);
+    border-color: var(--tile-filled-border);
+    color: var(--fg);
+  }
+  50% {
+    transform: rotateX(90deg);
+    background: var(--reveal-bg);
+    border-color: var(--reveal-bg);
+    color: var(--on-accent);
+  }
+  100% {
+    transform: rotateX(0);
+    background: var(--reveal-bg);
+    border-color: var(--reveal-bg);
+    color: var(--on-accent);
+  }
+}
+
+.tile.bounce { animation: bounce 1000ms ease both; }
+@keyframes bounce {
+  0%, 20% { transform: translateY(0); }
+  40% { transform: translateY(-30px); }
+  50% { transform: translateY(5px); }
+  60% { transform: translateY(-15px); }
+  80% { transform: translateY(2px); }
+  100% { transform: translateY(0); }
+}
+
 .keyboard {
   margin-top: auto;
   display: flex;
@@ -198,8 +245,11 @@ button, select {
 .toast {
   position: fixed;
   top: 72px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  width: fit-content;
+  margin: 0 auto;
+  z-index: 10;
   background: var(--fg);
   color: var(--bg);
   padding: 10px 14px;
@@ -253,8 +303,14 @@ button, select {
 
 .shake { animation: shake 0.5s; }
 @keyframes shake {
-  20%, 60% { transform: translateX(-6px); }
-  40%, 80% { transform: translateX(6px); }
+  10%, 90% { transform: translateX(-2px); }
+  20%, 80% { transform: translateX(4px); }
+  30%, 50%, 70% { transform: translateX(-6px); }
+  40%, 60% { transform: translateX(6px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile.pop, .tile.reveal, .tile.bounce, .shake { animation-duration: 1ms; animation-delay: 0ms !important; }
 }
 
 @media (max-width: 420px) {

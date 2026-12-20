@@ -31,7 +31,19 @@ let settings = loadSettings();
 let screen: Screen = "home";
 let game: GameState | null = loadGame();
 let toast = "";
+let toastTimer = 0;
 let shake = false;
+let revealingRow: number | null = null;
+let revealStart = 0;
+let bounceRow: number | null = null;
+let bounceStart = 0;
+let popTile: { row: number; col: number } | null = null;
+
+const FLIP_MS = 500;
+const FLIP_STAGGER_MS = 300;
+const REVEAL_MS = FLIP_STAGGER_MS * (WORD_LENGTH - 1) + FLIP_MS;
+const BOUNCE_STAGGER_MS = 100;
+const BOUNCE_MS = 1000;
 let dictionaries = {
   guesses: new Set<string>(),
   answers: [] as string[],
@@ -57,10 +69,41 @@ async function loadLists(): Promise<void> {
 function showToast(message: string): void {
   toast = message;
   render();
-  window.setTimeout(() => {
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => {
     toast = "";
     render();
   }, 1200);
+}
+
+function shakeInvalid(message: string): void {
+  shake = true;
+  showToast(message);
+  window.setTimeout(() => {
+    shake = false;
+  }, 500);
+}
+
+function revealLastGuess(): void {
+  if (!game) return;
+  const row = game.guesses.length - 1;
+  const won = game.status === "won";
+  revealingRow = row;
+  revealStart = performance.now();
+  render();
+  window.setTimeout(() => {
+    revealingRow = null;
+    if (won) {
+      bounceRow = row;
+      bounceStart = performance.now();
+    }
+    render();
+    if (won) {
+      window.setTimeout(() => {
+        bounceRow = null;
+      }, BOUNCE_MS);
+    }
+  }, REVEAL_MS);
 }
 
 function startGame(): void {
@@ -82,25 +125,15 @@ function startGame(): void {
 }
 
 function onKey(key: string): void {
-  if (!game || screen !== "game") return;
+  if (!game || screen !== "game" || revealingRow !== null) return;
   if (key === "ENTER") {
     const result = submitGuess(game, dictionaries.guesses);
     if (result.error === "short") {
-      shake = true;
-      showToast("Not enough letters");
-      window.setTimeout(() => {
-        shake = false;
-        render();
-      }, 500);
+      shakeInvalid("Not enough letters");
       return;
     }
     if (result.error === "invalid") {
-      shake = true;
-      showToast("Not in word list");
-      window.setTimeout(() => {
-        shake = false;
-        render();
-      }, 500);
+      shakeInvalid("Not in word list");
       return;
     }
     game = result.state;
@@ -108,7 +141,7 @@ function onKey(key: string): void {
     if (game.status !== "playing") {
       recordResult(game.language, game.status === "won", game.guesses.length);
     }
-    render();
+    revealLastGuess();
     return;
   }
   if (key === "BACK") {
@@ -117,9 +150,14 @@ function onKey(key: string): void {
     render();
     return;
   }
+  const before = game.current.length;
   game = applyLetter(game, key, settings.language);
   saveGame(game);
+  if (game.current.length > before) {
+    popTile = { row: game.guesses.length, col: game.current.length - 1 };
+  }
   render();
+  popTile = null;
 }
 
 function header(title: string, back = false): string {
@@ -155,8 +193,18 @@ function renderBoard(): string {
     for (let c = 0; c < WORD_LENGTH; c += 1) {
       const letter = guess ? guess.word[c] : current[c] ?? "";
       const mark = guess ? guess.marks[c] : "";
-      const filled = letter ? "filled" : "";
-      tiles.push(`<div class="tile ${filled} ${mark}">${letter}</div>`);
+      const classes = ["tile", letter ? "filled" : "", mark];
+      let style = "";
+      if (r === revealingRow) {
+        classes.push("reveal");
+        style = `animation-delay:${c * FLIP_STAGGER_MS - (performance.now() - revealStart)}ms`;
+      } else if (r === bounceRow) {
+        classes.push("bounce");
+        style = `animation-delay:${c * BOUNCE_STAGGER_MS - (performance.now() - bounceStart)}ms`;
+      } else if (popTile && popTile.row === r && popTile.col === c) {
+        classes.push("pop");
+      }
+      tiles.push(`<div class="${classes.join(" ")}" style="${style}">${letter}</div>`);
     }
     const shakeClass = shake && r === game.guesses.length ? "shake" : "";
     rows.push(`<div class="row ${shakeClass}">${tiles.join("")}</div>`);
@@ -166,7 +214,7 @@ function renderBoard(): string {
 
 function renderKeyboard(): string {
   if (!game) return "";
-  const marks = keyboardMarks(game.guesses);
+  const marks = keyboardMarks(revealingRow === null ? game.guesses : game.guesses.slice(0, revealingRow));
   const rows = settings.language === "es" ? tokens.keyboard.spanish : tokens.keyboard.english;
   return `
     <div class="keyboard">
@@ -187,7 +235,7 @@ function renderKeyboard(): string {
 
 function renderGame(): string {
   const result =
-    game && game.status !== "playing"
+    game && game.status !== "playing" && revealingRow === null
       ? `<div class="result">
           <strong>${game.status === "won" ? "You won" : "The word was " + game.answer}</strong>
           <div style="margin-top:12px;display:flex;gap:8px;justify-content:center;">
@@ -270,7 +318,8 @@ function render(): void {
         : screen === "stats"
           ? renderStats()
           : renderSettings();
-  app.innerHTML = `<div class="shell">${view}${toast ? `<div class="toast">${toast}</div>` : ""}</div>`;
+  const toastHtml = toast ? `<div class="toast ${shake ? "shake" : ""}">${toast}</div>` : "";
+  app.innerHTML = `<div class="shell">${view}${toastHtml}</div>`;
 }
 
 async function onSettingChange(target: HTMLSelectElement | HTMLInputElement): Promise<void> {

@@ -38,7 +38,7 @@ SOURCES = {
     },
 }
 
-SCOWL_LEVELS = (10, 20, 35, 40, 50, 55, 60, 70)
+SCOWL_LEVELS = (10, 20, 35, 40, 50, 55, 60, 70, 80, 95)
 SCOWL_CATEGORIES = (
     "english-words",
     "american-words",
@@ -46,7 +46,8 @@ SCOWL_CATEGORIES = (
     "british_z-words",
 )
 EN_ANSWER_MAX = 35
-EN_GUESS_MAX = 70
+EN_HARD_MAX = 70
+EN_GUESS_MAX = 95
 ES_COMMON_ZIPF = 3.8
 WORD_RE_EN = re.compile(r"^[a-z]{5}$")
 WORD_RE_ES = re.compile(r"^[A-ZÑ]{5}$")
@@ -240,6 +241,7 @@ def build() -> None:
     lemmas, inflections = parse_agid(paths["agid"])
 
     en_guess_src = scowl_words(paths["scowl"], EN_GUESS_MAX) - blocked_en
+    en_hard_src = scowl_words(paths["scowl"], EN_HARD_MAX) - blocked_en
     en_common_src = scowl_words(paths["scowl"], EN_ANSWER_MAX) - blocked_en
     en_common = {
         word.upper()
@@ -248,7 +250,7 @@ def build() -> None:
     }
     en_hard = {
         word.upper()
-        for word in en_guess_src
+        for word in en_hard_src
         if is_english_lemma(word, lemmas, inflections)
         and word.upper() not in en_common
         and word.upper() not in excluded
