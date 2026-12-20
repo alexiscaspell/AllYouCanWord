@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,7 +44,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -123,9 +129,9 @@ fun WorderApp(viewModel: WorderViewModel, television: Boolean) {
                     .widthIn(max = if (television) 980.dp else 500.dp)
                     .fillMaxHeight()
                     .padding(
-                        start = if (television) 24.dp else 8.dp,
-                        end = if (television) 24.dp else 8.dp,
-                        top = if (television) 24.dp else 0.dp,
+                        start = if (television) 32.dp else 8.dp,
+                        end = if (television) 32.dp else 8.dp,
+                        top = if (television) 16.dp else 0.dp,
                         bottom = if (television) 24.dp else 12.dp,
                     ),
             ) {
@@ -217,7 +223,7 @@ private fun IconButton(
         modifier = modifier
             .size(if (television) 64.dp else 48.dp)
             .clip(shape)
-            .border(if (focused) 3.dp else 0.dp, colors.fg, shape)
+            .focusRing(focused, colors.fg, shape)
             .onFocusChanged { focused = it.isFocused }
             .then(if (television) Modifier.focusable() else Modifier)
             .clickable(onClick = onClick),
@@ -231,11 +237,35 @@ private fun IconButton(
 private fun HomeScreen(state: UiState, colors: WorderColors, television: Boolean, viewModel: WorderViewModel) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (television) focus.requestFocus() }
+    if (television) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(vertical = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(56.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(
+                painter = painterResource(R.drawable.logo),
+                contentDescription = stringResource(R.string.app_name),
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .aspectRatio(1f, matchHeightConstraintsFirst = true),
+            )
+            Column(
+                modifier = Modifier.width(440.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                HomeActions(state, colors, television, viewModel, focus)
+            }
+        }
+        return
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = if (television) 12.dp else 24.dp),
+            .padding(horizontal = 12.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -244,47 +274,79 @@ private fun HomeScreen(state: UiState, colors: WorderColors, television: Boolean
             contentDescription = stringResource(R.string.app_name),
             modifier = Modifier
                 .fillMaxWidth(0.72f)
-                .widthIn(max = if (television) 150.dp else 240.dp),
+                .widthIn(max = 240.dp),
         )
-        Text(
-            "Unlimited Wordle-style puzzles in English and Spanish. Guess the 5-letter word in 6 tries.",
-            color = colors.muted,
-            fontSize = if (television) 22.sp else 16.sp,
-            lineHeight = if (television) 30.sp else 23.sp,
-            textAlign = TextAlign.Center,
-        )
-        FocusButton(
-            label = if (state.game?.status == GameStatus.PLAYING) "Continue" else "Play",
-            colors = colors,
-            television = television,
-            filled = true,
-            expand = true,
-            modifier = Modifier.focusRequester(focus),
-        ) { viewModel.play() }
-        FocusButton("Stats", colors, television, expand = true) { viewModel.go(Screen.STATS) }
-        FocusButton("Settings", colors, television, expand = true) { viewModel.go(Screen.SETTINGS) }
+        HomeActions(state, colors, television, viewModel, focus)
     }
+}
+
+@Composable
+private fun HomeActions(
+    state: UiState,
+    colors: WorderColors,
+    television: Boolean,
+    viewModel: WorderViewModel,
+    focus: FocusRequester,
+) {
+    Text(
+        "Unlimited Wordle-style puzzles in English and Spanish. Guess the 5-letter word in 6 tries.",
+        color = colors.muted,
+        fontSize = if (television) 22.sp else 16.sp,
+        lineHeight = if (television) 30.sp else 23.sp,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    FocusButton(
+        label = if (state.game?.status == GameStatus.PLAYING) "Continue" else "Play",
+        colors = colors,
+        television = television,
+        filled = true,
+        expand = true,
+        modifier = Modifier.focusRequester(focus),
+    ) { viewModel.play() }
+    FocusButton("Stats", colors, television, expand = true) { viewModel.go(Screen.STATS) }
+    FocusButton("Settings", colors, television, expand = true) { viewModel.go(Screen.SETTINGS) }
 }
 
 @Composable
 private fun GameScreen(state: UiState, colors: WorderColors, television: Boolean, viewModel: WorderViewModel) {
     val game = state.game ?: return
     val firstKey = remember { FocusRequester() }
+    val nextWord = remember { FocusRequester() }
     LaunchedEffect(game.status, state.revealingRow, television) {
-        if (television && state.revealingRow == null) firstKey.requestFocus()
+        if (!television || state.revealingRow != null) return@LaunchedEffect
+        if (game.status == GameStatus.PLAYING) firstKey.requestFocus() else nextWord.requestFocus()
     }
     if (television) {
-        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Board(state, colors, television = true)
-                ResultPanel(state, colors, television, viewModel, firstKey)
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .padding(top = 16.dp),
+        ) {
+            val gap = 6.dp
+            val tile = ((maxHeight - gap * (MAX_GUESSES - 1)) / MAX_GUESSES).coerceAtMost(88.dp)
+            val boardWidth = tile * WORD_LENGTH + gap * (WORD_LENGTH - 1)
+            Row(
+                Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(48.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Board(state, colors, television = true, width = boardWidth, gap = gap)
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .widthIn(max = 600.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    ResultPanel(state, colors, television, viewModel, nextWord)
+                    Keyboard(state, colors, television = true, viewModel, firstKey, Modifier.fillMaxWidth())
+                }
             }
-            Keyboard(state, colors, television = true, viewModel, firstKey, Modifier.weight(1f))
         }
     } else {
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Board(state, colors, television = false)
-            ResultPanel(state, colors, television, viewModel, firstKey)
+            ResultPanel(state, colors, television, viewModel, nextWord)
             Spacer(Modifier.weight(1f))
             Keyboard(state, colors, television = false, viewModel, firstKey, Modifier.fillMaxWidth())
         }
@@ -292,15 +354,30 @@ private fun GameScreen(state: UiState, colors: WorderColors, television: Boolean
 }
 
 @Composable
-private fun Board(state: UiState, colors: WorderColors, television: Boolean) {
+private fun Board(
+    state: UiState,
+    colors: WorderColors,
+    television: Boolean,
+    width: Dp? = null,
+    gap: Dp = 5.dp,
+) {
     val game = state.game ?: return
     val rowShake = rememberShakeOffset(state.shakeKey)
+    val tileFont = if (width != null) {
+        with(LocalDensity.current) { ((width - gap * (WORD_LENGTH - 1)) / WORD_LENGTH * 0.5f).toSp() }
+    } else {
+        26.sp
+    }
     Column(
-        modifier = Modifier
-            .padding(vertical = 16.dp)
-            .fillMaxWidth()
-            .widthIn(max = if (television) 360.dp else 350.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        modifier = if (width != null) {
+            Modifier.width(width)
+        } else {
+            Modifier
+                .padding(vertical = 16.dp)
+                .fillMaxWidth()
+                .widthIn(max = 350.dp)
+        },
+        verticalArrangement = Arrangement.spacedBy(gap),
     ) {
         repeat(MAX_GUESSES) { rowIndex ->
             val guess = game.guesses.getOrNull(rowIndex)
@@ -308,14 +385,14 @@ private fun Board(state: UiState, colors: WorderColors, television: Boolean) {
             val shake = if (rowIndex == game.guesses.size) rowShake else 0f
             Row(
                 modifier = Modifier.graphicsLayer { translationX = shake * density },
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(gap),
             ) {
                 repeat(WORD_LENGTH) { col ->
                     Tile(
                         letter = guess?.word?.getOrNull(col)?.toString() ?: current.getOrNull(col)?.toString().orEmpty(),
                         mark = guess?.marks?.getOrNull(col),
                         colors = colors,
-                        television = television,
+                        fontSize = tileFont,
                         revealDelayMs = if (rowIndex == state.revealingRow) col * FLIP_STAGGER_MS else null,
                         bounceDelayMs = if (rowIndex == state.bounceRow) col * BOUNCE_STAGGER_MS else null,
                         modifier = Modifier
@@ -333,7 +410,7 @@ private fun Tile(
     letter: String,
     mark: Mark?,
     colors: WorderColors,
-    television: Boolean,
+    fontSize: TextUnit,
     revealDelayMs: Int?,
     bounceDelayMs: Int?,
     modifier: Modifier,
@@ -392,10 +469,13 @@ private fun Tile(
             letter,
             color = if (shownMark != null) colors.onAccent else colors.fg,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = if (television) 28.sp else 26.sp,
+            fontSize = fontSize,
         )
     }
 }
+
+private fun Modifier.focusRing(focused: Boolean, color: Color, shape: Shape): Modifier =
+    if (focused) border(3.dp, color, shape) else this
 
 private val BOUNCE_KEYFRAMES = listOf(0f to 0f, 0.2f to 0f, 0.4f to -30f, 0.5f to 5f, 0.6f to -15f, 0.8f to 2f, 1f to 0f)
 
@@ -510,7 +590,7 @@ private fun KeyCap(
             .then(if (television) Modifier.padding(2.dp) else Modifier)
             .clip(shape)
             .background(bg, shape)
-            .border(if (focused) 3.dp else 0.dp, colors.fg, shape)
+            .focusRing(focused, colors.fg, shape)
             .onFocusChanged { focused = it.isFocused }
             .then(if (television) Modifier.focusable() else Modifier)
             .clickable(onClick = onClick),
@@ -520,7 +600,10 @@ private fun KeyCap(
             label,
             color = if (mark != null) colors.onAccent else colors.keyFg,
             fontWeight = FontWeight.Bold,
-            fontSize = if (label.length > 1) 13.sp else 17.sp,
+            fontSize = when {
+                label.length > 1 -> if (television) 15.sp else 13.sp
+                else -> if (television) 22.sp else 17.sp
+            },
             maxLines = 1,
             softWrap = false,
         )
@@ -760,7 +843,7 @@ private fun FocusButton(
             .heightIn(min = if (television) 64.dp else 48.dp)
             .clip(shape)
             .background(if (filled) colors.correct else colors.key, shape)
-            .border(if (focused) 3.dp else 0.dp, colors.fg, shape)
+            .focusRing(focused, colors.fg, shape)
             .onFocusChanged { focused = it.isFocused }
             .then(if (television) Modifier.focusable() else Modifier)
             .clickable(onClick = onClick)
