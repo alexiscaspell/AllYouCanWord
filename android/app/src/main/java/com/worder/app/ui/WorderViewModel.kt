@@ -125,12 +125,13 @@ class WorderViewModel(application: Application) : AndroidViewModel(application) 
         val game = _state.value.game ?: return
         val allowed = words.guesses(game.language)
         val (next, error) = submitGuess(game, allowed)
+        val t = uiStrings(_state.value.settings.language)
         if (error == "short") {
-            flash("Not enough letters")
+            flash(t.notEnoughLetters)
             return
         }
         if (error == "invalid") {
-            flash("Not in word list")
+            flash(t.notInWordList)
             return
         }
         persist(next)
@@ -170,7 +171,14 @@ class WorderViewModel(application: Application) : AndroidViewModel(application) 
             val stats = store.loadStats(next.language)
             _state.update {
                 if (languageOrDifficultyChanged) {
-                    it.copy(settings = next, stats = stats, game = null, revealingRow = null, bounceRow = null)
+                    it.copy(
+                        settings = next,
+                        stats = stats,
+                        game = null,
+                        revealingRow = null,
+                        bounceRow = null,
+                        updateStatus = null,
+                    )
                 } else {
                     it.copy(settings = next, stats = stats)
                 }
@@ -195,32 +203,33 @@ class WorderViewModel(application: Application) : AndroidViewModel(application) 
 
     fun checkForUpdate(television: Boolean) {
         if (_state.value.checkingUpdate) return
+        val t = uiStrings(_state.value.settings.language)
         viewModelScope.launch {
-            _state.update { it.copy(checkingUpdate = true, updateStatus = "Checking for updates...") }
+            _state.update { it.copy(checkingUpdate = true, updateStatus = t.checkingForUpdates) }
             try {
                 val release = AppUpdater.checkLatestRelease(television)
                 if (!isNewerVersion(release.version, BuildConfig.VERSION_NAME)) {
                     _state.update {
                         it.copy(
                             checkingUpdate = false,
-                            updateStatus = "Up to date (v${BuildConfig.VERSION_NAME})",
+                            updateStatus = "${t.upToDate} (v${BuildConfig.VERSION_NAME})",
                         )
                     }
                     return@launch
                 }
-                _state.update { it.copy(updateStatus = "Downloading v${release.version}...") }
+                _state.update { it.copy(updateStatus = "${t.downloading} v${release.version}...") }
                 val context = getApplication<Application>()
                 val apk = AppUpdater.downloadApk(context, release.apkUrl, release.version)
                 val status = when (AppUpdater.installApk(context, apk)) {
-                    InstallLaunchResult.STARTED -> "Installing v${release.version}..."
-                    InstallLaunchResult.NEEDS_PERMISSION -> "Allow installs from this app, then tap Update again"
+                    InstallLaunchResult.STARTED -> "${t.installing} v${release.version}..."
+                    InstallLaunchResult.NEEDS_PERMISSION -> t.allowInstalls
                 }
                 _state.update { it.copy(checkingUpdate = false, updateStatus = status) }
             } catch (e: Exception) {
                 _state.update {
                     it.copy(
                         checkingUpdate = false,
-                        updateStatus = e.message ?: "Update check failed",
+                        updateStatus = e.message?.let { detail -> "${t.updateFailed}: $detail" } ?: t.updateFailed,
                     )
                 }
             }

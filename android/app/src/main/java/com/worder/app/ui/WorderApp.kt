@@ -163,9 +163,10 @@ fun WorderApp(viewModel: WorderViewModel, television: Boolean) {
 @Composable
 private fun TopBar(state: UiState, colors: WorderColors, television: Boolean, viewModel: WorderViewModel) {
     val home = state.screen == Screen.HOME
+    val t = uiStrings(state.settings.language)
     val title = when (state.screen) {
-        Screen.STATS -> "STATS"
-        Screen.SETTINGS -> "SETTINGS"
+        Screen.STATS -> t.statsTitle
+        Screen.SETTINGS -> t.settingsTitle
         else -> stringResource(R.string.app_name)
     }
     val leftFocus = remember { FocusRequester() }
@@ -288,8 +289,9 @@ private fun HomeActions(
     viewModel: WorderViewModel,
     focus: FocusRequester,
 ) {
+    val t = uiStrings(state.settings.language)
     Text(
-        "Unlimited Wordle-style puzzles in English and Spanish. Guess the 5-letter word in 6 tries.",
+        t.tagline,
         color = colors.muted,
         fontSize = if (television) 22.sp else 16.sp,
         lineHeight = if (television) 30.sp else 23.sp,
@@ -297,15 +299,15 @@ private fun HomeActions(
         modifier = Modifier.fillMaxWidth(),
     )
     FocusButton(
-        label = if (state.game?.status == GameStatus.PLAYING) "Continue" else "Play",
+        label = if (state.game?.status == GameStatus.PLAYING) t.continueGame else t.play,
         colors = colors,
         television = television,
         filled = true,
         expand = true,
         modifier = Modifier.focusRequester(focus),
     ) { viewModel.play() }
-    FocusButton("Stats", colors, television, expand = true) { viewModel.go(Screen.STATS) }
-    FocusButton("Settings", colors, television, expand = true) { viewModel.go(Screen.SETTINGS) }
+    FocusButton(t.stats, colors, television, expand = true) { viewModel.go(Screen.STATS) }
+    FocusButton(t.settings, colors, television, expand = true) { viewModel.go(Screen.SETTINGS) }
 }
 
 @Composable
@@ -514,6 +516,7 @@ private fun ResultPanel(
 ) {
     val game = state.game ?: return
     if (game.status == GameStatus.PLAYING || state.revealingRow != null) return
+    val t = uiStrings(state.settings.language)
     Column(
         modifier = Modifier
             .padding(top = 8.dp, bottom = 12.dp)
@@ -524,16 +527,16 @@ private fun ResultPanel(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            if (game.status == GameStatus.WON) "You won" else "The word was ${game.answer}",
+            if (game.status == GameStatus.WON) t.youWon else "${t.theWordWas} ${game.answer}",
             color = colors.fg,
             fontWeight = FontWeight.Bold,
             fontSize = if (television) 24.sp else 17.sp,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FocusButton("Next word", colors, television, filled = true, modifier = Modifier.focusRequester(focus)) {
+            FocusButton(t.nextWord, colors, television, filled = true, modifier = Modifier.focusRequester(focus)) {
                 viewModel.startGame()
             }
-            FocusButton("Stats", colors, television) { viewModel.go(Screen.STATS) }
+            FocusButton(t.stats, colors, television) { viewModel.go(Screen.STATS) }
         }
     }
 }
@@ -561,7 +564,9 @@ private fun Keyboard(
     ) {
         rows.forEachIndexed { index, row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(keySpacing, Alignment.CenterHorizontally)) {
-                if (index == 2) KeyCap("ENTER", null, colors, television, Modifier.weight(1.5f)) { viewModel.enter() }
+                if (index == 2) {
+                    KeyCap(uiStrings(state.settings.language).enter, null, colors, television, Modifier.weight(1.5f)) { viewModel.enter() }
+                }
                 row.forEachIndexed { keyIndex, letter ->
                     val keyModifier = if (index == 0 && keyIndex == 0) Modifier.weight(1f).focusRequester(firstKey) else Modifier.weight(1f)
                     KeyCap(letter.toString(), marks[letter], colors, television, keyModifier) { viewModel.type(letter.toString()) }
@@ -613,6 +618,7 @@ private fun KeyCap(
 @Composable
 private fun StatsScreen(state: UiState, colors: WorderColors, television: Boolean) {
     val stats = state.stats
+    val t = uiStrings(state.settings.language)
     val winPct = if (stats.played == 0) 0 else (stats.wins * 100) / stats.played
     val max = (stats.distribution.maxOrNull() ?: 1).coerceAtLeast(1)
     Column(
@@ -623,13 +629,13 @@ private fun StatsScreen(state: UiState, colors: WorderColors, television: Boolea
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatCell(stats.played.toString(), "Played", colors, television, Modifier.weight(1f))
-            StatCell(winPct.toString(), "Win %", colors, television, Modifier.weight(1f))
-            StatCell(stats.currentStreak.toString(), "Streak", colors, television, Modifier.weight(1f))
-            StatCell(stats.maxStreak.toString(), "Max", colors, television, Modifier.weight(1f))
+            StatCell(stats.played.toString(), t.played, colors, television, Modifier.weight(1f))
+            StatCell(winPct.toString(), t.winPct, colors, television, Modifier.weight(1f))
+            StatCell(stats.currentStreak.toString(), t.streak, colors, television, Modifier.weight(1f))
+            StatCell(stats.maxStreak.toString(), t.maxStreak, colors, television, Modifier.weight(1f))
         }
         Text(
-            "Guess distribution",
+            t.guessDistribution,
             color = colors.fg,
             fontWeight = FontWeight.Bold,
             fontSize = if (television) 26.sp else 22.sp,
@@ -666,6 +672,7 @@ private fun StatCell(value: String, label: String, colors: WorderColors, televis
 @Composable
 private fun SettingsScreen(state: UiState, colors: WorderColors, television: Boolean, viewModel: WorderViewModel) {
     val settings = state.settings
+    val t = uiStrings(settings.language)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (television) focus.requestFocus() }
     Column(
@@ -675,7 +682,7 @@ private fun SettingsScreen(state: UiState, colors: WorderColors, television: Boo
             .padding(horizontal = 12.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SettingRow("Language", colors, television) {
+        SettingRow(t.language, colors, television) {
             SelectBox(
                 value = settings.language,
                 options = listOf(Language.EN to "English", Language.ES to "Español"),
@@ -684,25 +691,25 @@ private fun SettingsScreen(state: UiState, colors: WorderColors, television: Boo
                 modifier = Modifier.focusRequester(focus),
             ) { language -> viewModel.updateSettings { it.copy(language = language) } }
         }
-        SettingRow("Difficulty", colors, television) {
+        SettingRow(t.difficulty, colors, television) {
             SelectBox(
                 value = settings.difficulty,
-                options = listOf(Difficulty.COMMON to "Common", Difficulty.HARD to "Hard"),
+                options = listOf(Difficulty.COMMON to t.common, Difficulty.HARD to t.hard),
                 colors = colors,
                 television = television,
             ) { difficulty -> viewModel.updateSettings { it.copy(difficulty = difficulty) } }
         }
-        SettingRow("Colorblind", colors, television) {
+        SettingRow(t.colorblind, colors, television) {
             SettingSwitch(settings.colorblind, colors) {
                 viewModel.updateSettings { current -> current.copy(colorblind = it) }
             }
         }
-        SettingRow("Dark theme", colors, television) {
+        SettingRow(t.darkTheme, colors, television) {
             SettingSwitch(settings.dark, colors) {
                 viewModel.updateSettings { current -> current.copy(dark = it) }
             }
         }
-        SettingRow("Version", colors, television) {
+        SettingRow(t.version, colors, television) {
             Text(
                 "v${BuildConfig.VERSION_NAME}",
                 color = colors.muted,
@@ -710,7 +717,7 @@ private fun SettingsScreen(state: UiState, colors: WorderColors, television: Boo
             )
         }
         FocusButton(
-            label = if (state.checkingUpdate) "Checking..." else "Check for updates",
+            label = if (state.checkingUpdate) t.checking else t.checkForUpdates,
             colors = colors,
             television = television,
             filled = true,
@@ -726,7 +733,7 @@ private fun SettingsScreen(state: UiState, colors: WorderColors, television: Boo
             )
         }
         Text(
-            "English words come from SCOWL and AGID. Spanish words come from RLA-ES, with commonness from wordfreq. See the project notices for licenses.",
+            t.credits,
             color = colors.muted,
             fontSize = if (television) 18.sp else 15.sp,
             lineHeight = if (television) 26.sp else 22.sp,

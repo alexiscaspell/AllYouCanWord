@@ -12,6 +12,7 @@ import {
   type GameState,
   type Language,
 } from "./engine";
+import { strings } from "./i18n";
 import {
   loadGame,
   loadSettings,
@@ -50,6 +51,7 @@ let dictionaries = {
 };
 
 function applyTheme(): void {
+  document.documentElement.lang = settings.language;
   document.documentElement.dataset.theme = settings.dark ? "dark" : "light";
   document.documentElement.dataset.colorblind = String(settings.colorblind);
 }
@@ -129,11 +131,11 @@ function onKey(key: string): void {
   if (key === "ENTER") {
     const result = submitGuess(game, dictionaries.guesses);
     if (result.error === "short") {
-      shakeInvalid("Not enough letters");
+      shakeInvalid(strings(settings.language).notEnoughLetters);
       return;
     }
     if (result.error === "invalid") {
-      shakeInvalid("Not in word list");
+      shakeInvalid(strings(settings.language).notInWordList);
       return;
     }
     game = result.state;
@@ -171,14 +173,15 @@ function header(title: string, back = false): string {
 }
 
 function renderHome(): string {
+  const t = strings(settings.language);
   return `
     ${header("All You Can Word")}
     <section class="screen home">
       <img class="home-logo" src="/logo.png" alt="All You Can Word" />
-      <p>Unlimited Wordle-style puzzles in English and Spanish. Guess the 5-letter word in 6 tries.</p>
-      <button class="primary-btn" data-action="play">${game?.status === "playing" ? "Continue" : "Play"}</button>
-      <button class="choice" data-action="stats">Stats</button>
-      <button class="choice" data-action="settings">Settings</button>
+      <p>${t.tagline}</p>
+      <button class="primary-btn" data-action="play">${game?.status === "playing" ? t.continue : t.play}</button>
+      <button class="choice" data-action="stats">${t.stats}</button>
+      <button class="choice" data-action="settings">${t.settings}</button>
     </section>
   `;
 }
@@ -224,7 +227,7 @@ function renderKeyboard(): string {
             .map((letter) => `<button class="key ${marks[letter] ?? ""}" data-key="${letter}">${letter}</button>`)
             .join("");
           if (index === 2) {
-            return `<div class="key-row"><button class="key wide" data-key="ENTER">ENTER</button>${keys}<button class="key wide" data-key="BACK">⌫</button></div>`;
+            return `<div class="key-row"><button class="key wide" data-key="ENTER">${strings(settings.language).enter}</button>${keys}<button class="key wide" data-key="BACK">⌫</button></div>`;
           }
           return `<div class="key-row">${keys}</div>`;
         })
@@ -234,13 +237,14 @@ function renderKeyboard(): string {
 }
 
 function renderGame(): string {
+  const t = strings(settings.language);
   const result =
     game && game.status !== "playing" && revealingRow === null
       ? `<div class="result">
-          <strong>${game.status === "won" ? "You won" : "The word was " + game.answer}</strong>
+          <strong>${game.status === "won" ? t.youWon : `${t.theWordWas} ${game.answer}`}</strong>
           <div style="margin-top:12px;display:flex;gap:8px;justify-content:center;">
-            <button class="primary-btn" data-action="next">Next word</button>
-            <button class="choice" data-action="stats">Stats</button>
+            <button class="primary-btn" data-action="next">${t.nextWord}</button>
+            <button class="choice" data-action="stats">${t.stats}</button>
           </div>
         </div>`
       : "";
@@ -258,16 +262,17 @@ function renderStats(): string {
   const stats = loadStats(settings.language);
   const winPct = stats.played ? Math.round((stats.wins / stats.played) * 100) : 0;
   const max = Math.max(1, ...stats.distribution);
+  const t = strings(settings.language);
   return `
-    ${header("STATS", true)}
+    ${header(t.statsTitle, true)}
     <section class="screen panel">
       <div class="stats-grid">
-        <div><strong>${stats.played}</strong><span class="muted">Played</span></div>
-        <div><strong>${winPct}</strong><span class="muted">Win %</span></div>
-        <div><strong>${stats.currentStreak}</strong><span class="muted">Streak</span></div>
-        <div><strong>${stats.maxStreak}</strong><span class="muted">Max</span></div>
+        <div><strong>${stats.played}</strong><span class="muted">${t.played}</span></div>
+        <div><strong>${winPct}</strong><span class="muted">${t.winPct}</span></div>
+        <div><strong>${stats.currentStreak}</strong><span class="muted">${t.streak}</span></div>
+        <div><strong>${stats.maxStreak}</strong><span class="muted">${t.maxStreak}</span></div>
       </div>
-      <h2>Guess distribution</h2>
+      <h2>${t.guessDistribution}</h2>
       ${stats.distribution
         .map(
           (count, index) => `
@@ -282,28 +287,29 @@ function renderStats(): string {
 }
 
 function renderSettings(): string {
+  const t = strings(settings.language);
   return `
-    ${header("SETTINGS", true)}
+    ${header(t.settingsTitle, true)}
     <section class="screen panel">
-      <label class="setting">Language
+      <label class="setting">${t.language}
         <select data-setting="language">
           <option value="en" ${settings.language === "en" ? "selected" : ""}>English</option>
           <option value="es" ${settings.language === "es" ? "selected" : ""}>Español</option>
         </select>
       </label>
-      <label class="setting">Difficulty
+      <label class="setting">${t.difficulty}
         <select data-setting="difficulty">
-          <option value="common" ${settings.difficulty === "common" ? "selected" : ""}>Common</option>
-          <option value="hard" ${settings.difficulty === "hard" ? "selected" : ""}>Hard</option>
+          <option value="common" ${settings.difficulty === "common" ? "selected" : ""}>${t.common}</option>
+          <option value="hard" ${settings.difficulty === "hard" ? "selected" : ""}>${t.hard}</option>
         </select>
       </label>
-      <label class="setting">Colorblind
+      <label class="setting">${t.colorblind}
         <input type="checkbox" data-setting="colorblind" ${settings.colorblind ? "checked" : ""} />
       </label>
-      <label class="setting">Dark theme
+      <label class="setting">${t.darkTheme}
         <input type="checkbox" data-setting="dark" ${settings.dark ? "checked" : ""} />
       </label>
-      <p class="muted">English words come from SCOWL and AGID. Spanish words come from RLA-ES, with commonness from wordfreq. See the project notices for licenses.</p>
+      <p class="muted">${t.credits}</p>
     </section>
   `;
 }
