@@ -94,7 +94,7 @@ fun WorderApp(viewModel: WorderViewModel, television: Boolean) {
                 Image(
                     painter = painterResource(R.drawable.fulllogo),
                     contentDescription = stringResource(R.string.app_name),
-                    modifier = Modifier.width(if (television) 360.dp else 280.dp),
+                    modifier = Modifier.size(if (television) 360.dp else 280.dp),
                 )
             }
             return@WorderTheme
