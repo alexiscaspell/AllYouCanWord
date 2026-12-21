@@ -314,10 +314,16 @@ private fun HomeActions(
 private fun GameScreen(state: UiState, colors: WorderColors, television: Boolean, viewModel: WorderViewModel) {
     val game = state.game ?: return
     val firstKey = remember { FocusRequester() }
+    val enterKey = remember { FocusRequester() }
     val nextWord = remember { FocusRequester() }
     LaunchedEffect(game.status, state.revealingRow, television) {
         if (!television || state.revealingRow != null) return@LaunchedEffect
         if (game.status == GameStatus.PLAYING) firstKey.requestFocus() else nextWord.requestFocus()
+    }
+    // On TV, once a full word is typed, move the remote's focus straight to ENTER.
+    LaunchedEffect(game.current.length, game.status) {
+        if (!television || game.status != GameStatus.PLAYING) return@LaunchedEffect
+        if (game.current.length == WORD_LENGTH) enterKey.requestFocus()
     }
     if (television) {
         BoxWithConstraints(
@@ -341,7 +347,7 @@ private fun GameScreen(state: UiState, colors: WorderColors, television: Boolean
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     ResultPanel(state, colors, television, viewModel, nextWord)
-                    Keyboard(state, colors, television = true, viewModel, firstKey, Modifier.fillMaxWidth())
+                    Keyboard(state, colors, television = true, viewModel, firstKey, enterKey, Modifier.fillMaxWidth())
                 }
             }
         }
@@ -350,7 +356,7 @@ private fun GameScreen(state: UiState, colors: WorderColors, television: Boolean
             Board(state, colors, television = false)
             ResultPanel(state, colors, television, viewModel, nextWord)
             Spacer(Modifier.weight(1f))
-            Keyboard(state, colors, television = false, viewModel, firstKey, Modifier.fillMaxWidth())
+            Keyboard(state, colors, television = false, viewModel, firstKey, FocusRequester(), Modifier.fillMaxWidth())
         }
     }
 }
@@ -548,6 +554,7 @@ private fun Keyboard(
     television: Boolean,
     viewModel: WorderViewModel,
     firstKey: FocusRequester,
+    enterKey: FocusRequester,
     modifier: Modifier,
 ) {
     val game = state.game ?: return
@@ -565,7 +572,7 @@ private fun Keyboard(
         rows.forEachIndexed { index, row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(keySpacing, Alignment.CenterHorizontally)) {
                 if (index == 2) {
-                    KeyCap(uiStrings(state.settings.language).enter, null, colors, television, Modifier.weight(1.5f)) { viewModel.enter() }
+                    KeyCap(uiStrings(state.settings.language).enter, null, colors, television, Modifier.weight(1.5f).focusRequester(enterKey)) { viewModel.enter() }
                 }
                 row.forEachIndexed { keyIndex, letter ->
                     val keyModifier = if (index == 0 && keyIndex == 0) Modifier.weight(1f).focusRequester(firstKey) else Modifier.weight(1f)
