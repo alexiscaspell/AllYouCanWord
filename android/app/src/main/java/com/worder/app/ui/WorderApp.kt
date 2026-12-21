@@ -543,6 +543,75 @@ private fun ResultPanel(
                 viewModel.startGame()
             }
             FocusButton(t.stats, colors, television) { viewModel.go(Screen.STATS) }
+            if (game.status == GameStatus.WON) {
+                FocusButton(t.definition, colors, television) { viewModel.openDefinition() }
+            }
+        }
+    }
+    if (state.definitionOpen) {
+        DefinitionDialog(state, colors, television) { viewModel.closeDefinition() }
+    }
+}
+
+@Composable
+private fun DefinitionDialog(
+    state: UiState,
+    colors: WorderColors,
+    television: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val t = uiStrings(state.settings.language)
+    val closeFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { if (television) closeFocus.requestFocus() }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(colors.bg, RoundedCornerShape(12.dp))
+                .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                .padding(if (television) 24.dp else 18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                (state.definition?.word ?: state.definitionWord ?: "").uppercase(),
+                color = colors.fg,
+                fontWeight = FontWeight.Bold,
+                fontSize = if (television) 26.sp else 20.sp,
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = if (television) 360.dp else 320.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                when {
+                    state.definitionLoading -> Text(
+                        t.loadingDefinition,
+                        color = colors.muted,
+                        fontSize = if (television) 20.sp else 15.sp,
+                    )
+                    state.definitionError || state.definition == null -> Text(
+                        t.definitionNotFound,
+                        color = colors.muted,
+                        fontSize = if (television) 20.sp else 15.sp,
+                    )
+                    else -> state.definition.items.forEachIndexed { idx, item ->
+                        val prefix = if (item.partOfSpeech != null) "${idx + 1}. (${item.partOfSpeech}) " else "${idx + 1}. "
+                        Text(
+                            prefix + item.text,
+                            color = colors.fg,
+                            fontSize = if (television) 19.sp else 15.sp,
+                            lineHeight = if (television) 26.sp else 21.sp,
+                        )
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                FocusButton(t.close, colors, television, filled = true, modifier = Modifier.focusRequester(closeFocus)) {
+                    onDismiss()
+                }
+            }
         }
     }
 }

@@ -6,9 +6,11 @@ import androidx.lifecycle.viewModelScope
 import com.worder.app.BuildConfig
 import com.worder.app.data.AppStore
 import com.worder.app.data.AppUpdater
+import com.worder.app.data.DictionaryClient
 import com.worder.app.data.InstallLaunchResult
 import com.worder.app.data.Settings
 import com.worder.app.data.Stats
+import com.worder.app.data.WordDefinition
 import com.worder.app.data.WordRepository
 import com.worder.app.data.isNewerVersion
 import com.worder.app.game.Difficulty
@@ -46,6 +48,11 @@ data class UiState(
     val ready: Boolean = false,
     val checkingUpdate: Boolean = false,
     val updateStatus: String? = null,
+    val definitionOpen: Boolean = false,
+    val definitionLoading: Boolean = false,
+    val definitionWord: String? = null,
+    val definition: WordDefinition? = null,
+    val definitionError: Boolean = false,
 )
 
 class WorderViewModel(application: Application) : AndroidViewModel(application) {
@@ -99,9 +106,58 @@ class WorderViewModel(application: Application) : AndroidViewModel(application) 
             store.saveGame(game)
             revealJob?.cancel()
             _state.update {
-                it.copy(game = game, screen = Screen.GAME, message = null, revealingRow = null, bounceRow = null)
+                it.copy(
+                    game = game,
+                    screen = Screen.GAME,
+                    message = null,
+                    revealingRow = null,
+                    bounceRow = null,
+                    definitionOpen = false,
+                    definitionLoading = false,
+                    definitionWord = null,
+                    definition = null,
+                    definitionError = false,
+                )
             }
         }
+    }
+
+    fun openDefinition() {
+        val current = _state.value
+        val game = current.game ?: return
+        val word = game.answer
+        if (current.definitionWord == word && (current.definition != null || current.definitionError)) {
+            _state.update { it.copy(definitionOpen = true) }
+            return
+        }
+        _state.update {
+            it.copy(
+                definitionOpen = true,
+                definitionLoading = true,
+                definitionWord = word,
+                definition = null,
+                definitionError = false,
+            )
+        }
+        viewModelScope.launch {
+            val result = try {
+                DictionaryClient.fetch(word, game.language)
+            } catch (_: Exception) {
+                null
+            }
+            _state.update { state ->
+                if (state.definitionWord != word) state
+                else state.copy(
+                    definitionLoading = false,
+                    definition = result,
+                    definitionError = result == null,
+                )
+            }
+        }
+    }
+
+    fun closeDefinition() {
+        _state.update { it.copy(definitionOpen = false) }
     }
 
     fun type(letter: String) {

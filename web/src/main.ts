@@ -12,6 +12,7 @@ import {
   type GameState,
   type Language,
 } from "./engine";
+import { fetchDefinition, type WordDefinition } from "./dictionary";
 import { strings } from "./i18n";
 import {
   loadGame,
@@ -39,6 +40,11 @@ let revealStart = 0;
 let bounceRow: number | null = null;
 let bounceStart = 0;
 let popTile: { row: number; col: number } | null = null;
+let definitionOpen = false;
+let definitionLoading = false;
+let definitionWord = "";
+let definitionData: WordDefinition | null = null;
+let definitionError = false;
 
 const FLIP_MS = 500;
 const FLIP_STAGGER_MS = 300;
@@ -122,8 +128,57 @@ function startGame(): void {
     difficulty: settings.difficulty,
   };
   saveGame(game);
+  definitionOpen = false;
+  definitionLoading = false;
+  definitionWord = "";
+  definitionData = null;
+  definitionError = false;
   screen = "game";
   render();
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+async function openDefinition(): Promise<void> {
+  if (!game) return;
+  const targetWord = game.answer;
+  const targetLang = game.language;
+  if (definitionOpen && definitionWord === targetWord) {
+    definitionOpen = false;
+    render();
+    return;
+  }
+  definitionOpen = true;
+  if (definitionWord === targetWord && (definitionData || definitionError)) {
+    render();
+    return;
+  }
+  definitionWord = targetWord;
+  definitionLoading = true;
+  definitionData = null;
+  definitionError = false;
+  render();
+  try {
+    const result = await fetchDefinition(targetWord, targetLang);
+    if (definitionWord !== targetWord) return;
+    definitionData = result;
+    definitionError = !result;
+  } catch {
+    if (definitionWord !== targetWord) return;
+    definitionData = null;
+    definitionError = true;
+  } finally {
+    if (definitionWord === targetWord) {
+      definitionLoading = false;
+      render();
+    }
+  }
 }
 
 function onKey(key: string): void {
@@ -236,16 +291,44 @@ function renderKeyboard(): string {
   `;
 }
 
+function renderDefinition(): string {
+  if (!definitionOpen) return "";
+  const t = strings(settings.language);
+  if (definitionLoading) {
+    return `<div class="definition-box"><p class="muted">${t.loadingDefinition}</p></div>`;
+  }
+  if (definitionError || !definitionData) {
+    return `<div class="definition-box"><p class="muted">${t.definitionNotFound}</p></div>`;
+  }
+  const list = definitionData.items
+    .map(
+      (item) =>
+        `<li>${item.partOfSpeech ? `<span class="def-pos">${escapeHtml(item.partOfSpeech)}</span> ` : ""}${escapeHtml(item.text)}</li>`,
+    )
+    .join("");
+  return `
+    <div class="definition-box">
+      <div class="definition-head">
+        <strong>${escapeHtml(definitionData.word.toUpperCase())}</strong>
+        <button class="icon-btn def-close" data-action="close-definition" aria-label="${t.close}">✕</button>
+      </div>
+      <ol class="definition-list">${list}</ol>
+    </div>
+  `;
+}
+
 function renderGame(): string {
   const t = strings(settings.language);
   const result =
     game && game.status !== "playing" && revealingRow === null
       ? `<div class="result">
           <strong>${game.status === "won" ? t.youWon : `${t.theWordWas} ${game.answer}`}</strong>
-          <div style="margin-top:12px;display:flex;gap:8px;justify-content:center;">
+          <div class="result-actions">
             <button class="primary-btn" data-action="next">${t.nextWord}</button>
             <button class="choice" data-action="stats">${t.stats}</button>
+            ${game.status === "won" ? `<button class="choice" data-action="definition">${t.definition}</button>` : ""}
           </div>
+          ${renderDefinition()}
         </div>`
       : "";
   return `
@@ -373,6 +456,11 @@ app.addEventListener("click", async (event) => {
     }
   }
   if (action === "next") startGame();
+  if (action === "definition") void openDefinition();
+  if (action === "close-definition") {
+    definitionOpen = false;
+    render();
+  }
 });
 
 app.addEventListener("change", (event) => {

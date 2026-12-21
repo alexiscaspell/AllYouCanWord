@@ -301,6 +301,50 @@ button, select {
   min-height: 48px;
 }
 
+.result-actions {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.definition-box {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  text-align: left;
+  font-size: 0.92rem;
+  line-height: 1.4;
+}
+
+.definition-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.def-close {
+  width: 30px;
+  height: 30px;
+  font-size: 0.9rem;
+}
+
+.definition-list {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.def-pos {
+  font-style: italic;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
 .shake { animation: shake 0.5s; }
 @keyframes shake {
   10%, 90% { transform: translateX(-2px); }
