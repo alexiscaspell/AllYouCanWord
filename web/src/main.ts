@@ -51,6 +51,7 @@ const FLIP_STAGGER_MS = 300;
 const REVEAL_MS = FLIP_STAGGER_MS * (WORD_LENGTH - 1) + FLIP_MS;
 const BOUNCE_STAGGER_MS = 100;
 const BOUNCE_MS = 1000;
+const BOUNCE_TOTAL_MS = BOUNCE_STAGGER_MS * (WORD_LENGTH - 1) + BOUNCE_MS;
 let dictionaries = {
   guesses: new Set<string>(),
   answers: [] as string[],
@@ -109,7 +110,7 @@ function revealLastGuess(): void {
     if (won) {
       window.setTimeout(() => {
         bounceRow = null;
-      }, BOUNCE_MS);
+      }, BOUNCE_TOTAL_MS);
     }
   }, REVEAL_MS);
 }
@@ -326,7 +327,7 @@ function renderGame(): string {
           <div class="result-actions">
             <button class="primary-btn" data-action="next">${t.nextWord}</button>
             <button class="choice" data-action="stats">${t.stats}</button>
-            ${game.status === "won" ? `<button class="choice" data-action="definition">${t.definition}</button>` : ""}
+            <button class="choice" data-action="definition">${t.definition}</button>
           </div>
           ${renderDefinition()}
         </div>`

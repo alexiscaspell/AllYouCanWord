@@ -446,7 +446,10 @@ private fun Tile(
 
     val bounce = remember { Animatable(1f) }
     LaunchedEffect(bounceDelayMs) {
-        if (bounceDelayMs == null) return@LaunchedEffect
+        if (bounceDelayMs == null) {
+            bounce.snapTo(1f)
+            return@LaunchedEffect
+        }
         bounce.snapTo(0f)
         delay(bounceDelayMs.toLong())
         bounce.animateTo(1f, tween(BOUNCE_MS, easing = LinearEasing))
@@ -543,9 +546,7 @@ private fun ResultPanel(
                 viewModel.startGame()
             }
             FocusButton(t.stats, colors, television) { viewModel.go(Screen.STATS) }
-            if (game.status == GameStatus.WON) {
-                FocusButton(t.definition, colors, television) { viewModel.openDefinition() }
-            }
+            FocusButton(t.definition, colors, television) { viewModel.openDefinition() }
         }
     }
     if (state.definitionOpen) {

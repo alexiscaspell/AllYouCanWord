@@ -35,6 +35,7 @@ const val FLIP_STAGGER_MS = 300
 const val REVEAL_MS = FLIP_STAGGER_MS * (WORD_LENGTH - 1) + FLIP_MS
 const val BOUNCE_STAGGER_MS = 100
 const val BOUNCE_MS = 1000
+const val BOUNCE_TOTAL_MS = BOUNCE_STAGGER_MS * (WORD_LENGTH - 1) + BOUNCE_MS
 
 data class UiState(
     val screen: Screen = Screen.HOME,
@@ -207,7 +208,7 @@ class WorderViewModel(application: Application) : AndroidViewModel(application) 
             delay(REVEAL_MS.toLong())
             _state.update { it.copy(revealingRow = null, bounceRow = if (won) row else null) }
             if (won) {
-                delay(BOUNCE_MS.toLong())
+                delay(BOUNCE_TOTAL_MS.toLong())
                 _state.update { it.copy(bounceRow = null) }
             }
         }
